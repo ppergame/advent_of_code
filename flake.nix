@@ -2,27 +2,16 @@
   description = "Advent Of Codes";
 
   inputs = {
-    nix-deps.url = "git+ssh://git@github.com/xzrq-net/nix-deps";
-
-    nixpkgs = {
-      # url = "github:nixos/nixpkgs/nixos-unstable";
-      follows = "nix-deps/nixpkgs";
-    };
+    nixpkgs.url = "github:NixOS/nixpkgs/nixos-unstable";
 
     rust-overlay = {
-      # url = "github:oxalica/rust-overlay";
-      follows = "nix-deps/rust-overlay";
+      url = "github:oxalica/rust-overlay";
+      inputs.nixpkgs.follows = "nixpkgs";
     };
 
-    crane = {
-      # url = "github:ipetkov/crane";
-      follows = "nix-deps/crane";
-    };
+    crane.url = "github:ipetkov/crane";
 
-    flake-utils = {
-      # url = "github:numtide/flake-utils";
-      follows = "nix-deps/flake-utils";
-    };
+    flake-utils.url = "github:numtide/flake-utils";
   };
 
   outputs = {
@@ -70,12 +59,13 @@
             "aoc2023"
             "aoc2024"
             "aoc2025"
+            "aoc2026"
           ])
         // {
           default = mkPackage "xaoc";
         };
       devShells.default = pkgs.mkShell {
-        buildInputs = [self.packages.${system}.default] ++ myBuildInputs;
+        buildInputs = [self.packages.${system}.default pkgs.cargo-watch] ++ myBuildInputs;
       };
     });
 }

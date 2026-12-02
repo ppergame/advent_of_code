@@ -1,10 +1,8 @@
 use anyhow::{bail, Context, Result};
 use clap::{Args, Parser, Subcommand};
-use itertools::Itertools;
-use std::os::unix::net::UnixListener;
-use std::path::Path;
-use uds::UnixListenerExt;
-use xaoc::{auth, puzzle, runner};
+use std::os::unix::process::CommandExt;
+use std::process::Command;
+use xaoc::{auth, puzzle, runner, Day, Part};
 
 #[derive(Parser, Debug)]
 struct Cli {
@@ -17,27 +15,52 @@ struct Cli {
 
 #[derive(Subcommand, Debug)]
 enum Commands {
+    /// Fetch puzzle and input, create the solution file. Day defaults to the one after the
+    /// latest solution; waits for unlock.
     Prepare {
-        day: u16,
+        day: Option<u16>,
+    },
+    /// `cargo run` a solution; day defaults to the latest.
+    Run {
+        day: Option<u16>,
+        #[arg(short, long)]
+        release: bool,
+        /// Passed to the solution, e.g. `-- --p2`.
+        #[arg(last = true)]
+        args: Vec<String>,
+    },
+    /// `cargo watch` a solution; day defaults to the latest.
+    Watch {
+        day: Option<u16>,
+        #[arg(short, long)]
+        release: bool,
+        #[arg(last = true)]
+        args: Vec<String>,
+    },
+    /// Puzzle text, input path and solved status; day defaults to the latest.
+    Show {
+        day: Option<u16>,
+    },
+    /// Run all solutions for the year.
+    All {
+        #[arg(long)]
+        debug: bool,
     },
     Auth(Auth),
+    /// Without arguments, submit the latest run's result for the first unsolved part.
     Submit {
-        day: u16,
-        part: u16,
-        answer: String,
+        #[arg(requires_all = ["part", "answer"])]
+        day: Option<u16>,
+        part: Option<u16>,
+        answer: Option<String>,
     },
     Map {
         answer: String,
     },
     Unmap,
-    Run {
-        #[clap(long)]
-        debug: bool,
-    },
     FixDeps,
-    FixUse,
     SyncAnswers {
-        #[clap(long)]
+        #[arg(long)]
         force: bool,
     },
 }
@@ -62,14 +85,30 @@ enum AuthCommands {
 
 fn main() -> Result<()> {
     let cli = Cli::parse();
-    let _g = lock().context("acquire lock")?;
-
     if let Some(path) = cli.path {
         std::env::set_current_dir(path)?;
     }
 
     match cli.command {
-        Commands::Prepare { day } => runner::prepare(xaoc::Day(day))?,
+        Commands::Prepare { day } => {
+            let (year, dir, day) = runner::prepare_day(day)?;
+            runner::wait_for_unlock(year, day)?;
+            let _g = xaoc::lock()?;
+            runner::prepare(year, &dir, day)?;
+        }
+        Commands::Run { day, release, args } => cargo_bin(day, release, false, args)?,
+        Commands::Watch { day, release, args } => cargo_bin(day, release, true, args)?,
+        Commands::All { debug } => runner::run_all(debug)?,
+        command => {
+            let _g = xaoc::lock()?;
+            locked(command)?;
+        }
+    }
+    Ok(())
+}
+
+fn locked(command: Commands) -> Result<()> {
+    match command {
         Commands::Auth(auth) => match auth.command {
             AuthCommands::Show => auth::show()?,
             AuthCommands::Add { token } => {
@@ -85,67 +124,78 @@ fn main() -> Result<()> {
                 auth::show()?;
             }
         },
-        Commands::Submit { day, part, answer } => {
-            puzzle::submit(day, part, &answer)?;
+        Commands::Submit {
+            day: Some(day),
+            part: Some(part),
+            answer: Some(answer),
+        } => {
+            let (year, _) = runner::crate_dir()?;
+            puzzle::submit(year, Day(day), Part::new(part)?, &answer)?;
         }
-        Commands::Run { debug } => {
-            runner::run_all(debug)?;
+        Commands::Submit { .. } => puzzle::submit_last()?,
+        Commands::Show { day } => {
+            let (year, dir) = runner::crate_dir()?;
+            let day = match day {
+                Some(day) => Day(day),
+                None => runner::latest_day(&dir, year)?.context("no solutions yet")?,
+            };
+            puzzle::show(year, day)?;
         }
         Commands::Map { answer } => puzzle::map(&answer)?,
         Commands::Unmap => puzzle::unmap()?,
-        Commands::FixUse => fix_use()?,
         Commands::FixDeps => fix_deps()?,
         Commands::SyncAnswers { force } => runner::sync_answers(force)?,
+        Commands::Prepare { .. }
+        | Commands::Run { .. }
+        | Commands::Watch { .. }
+        | Commands::All { .. } => {
+            unreachable!()
+        }
     }
     Ok(())
 }
 
-fn lock() -> Result<UnixListener> {
-    let addr =
-        uds::UnixSocketAddr::from_abstract(format!("{}_xaoc_lock", whoami::username()).as_bytes())?;
-    let g = UnixListener::bind_unix_addr(&addr)?;
-    Ok(g)
+/// Replaces this process with `cargo run`/`cargo watch` for a solution binary.
+fn cargo_bin(day: Option<u16>, release: bool, watch: bool, args: Vec<String>) -> Result<()> {
+    let (year, dir) = runner::crate_dir()?;
+    let day = match day {
+        Some(day) => Day(day),
+        None => runner::latest_day(&dir, year)?.context("no solutions yet")?,
+    };
+    let mut run = vec!["run".to_string(), "--bin".into(), format!("{year}_{day}")];
+    if release {
+        run.push("--release".into());
+    }
+    if !args.is_empty() {
+        run.push("--".into());
+        run.extend(args);
+    }
+    let mut cmd = Command::new("cargo");
+    cmd.current_dir(&dir);
+    if watch {
+        // `cargo watch -x` splits on whitespace; go through the shell to keep args intact.
+        let quoted = run.iter().map(|a| {
+            let plain = a
+                .chars()
+                .all(|c| c.is_ascii_alphanumeric() || "-_./=".contains(c));
+            if plain {
+                a.clone()
+            } else {
+                format!("'{}'", a.replace('\'', r"'\''"))
+            }
+        });
+        let shell = format!("cargo {}", quoted.collect::<Vec<_>>().join(" "));
+        cmd.args(["watch", "-s", &shell]);
+    } else {
+        cmd.args(run);
+    }
+    Err(cmd.exec()).context("exec cargo")
 }
 
 fn check_dir() -> Result<()> {
     let base = std::env::current_dir()?;
     if !base.ends_with("projects/aoc") {
         bail!("run me in ~/projects/aoc");
-    }
-    Ok(())
-}
-
-fn fix_use_one(path: &Path) -> Result<()> {
-    let mut xaoc = None;
-    let mut lines = vec![];
-    let contents = std::fs::read_to_string(path)?;
-    for line in contents.lines() {
-        if line.starts_with("xaoc::xaoc!(") {
-            assert!(xaoc.is_none());
-            xaoc = Some(line);
-            continue;
-        }
-        lines.push(line);
-    }
-    while lines.first() == Some(&"") {
-        lines.remove(0);
-    }
-    while lines.last() == Some(&"") {
-        lines.pop();
-    }
-    lines.push("");
-    lines.push(xaoc.unwrap());
-    lines.push("");
-    std::fs::write(path, lines.into_iter().join("\n"))?;
-    Ok(())
-}
-
-fn fix_use() -> Result<()> {
-    check_dir()?;
-    let paths = glob::glob("aoc20??/src/bin/20??_*.rs")?.collect::<Result<Vec<_>, _>>()?;
-    for path in paths {
-        eprintln!("fixing {path:?}");
-        fix_use_one(&path)?;
     }
     Ok(())
 }

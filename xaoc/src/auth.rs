@@ -1,10 +1,9 @@
-use crate::{client, setup_dir};
+use crate::{client, setup_dir, write_json_atomic};
 use anyhow::{anyhow, bail, Context, Result};
 use regex::Regex;
 use reqwest::header::COOKIE;
 use reqwest::Url;
 use serde::{Deserialize, Serialize};
-use std::ffi::OsStr;
 use std::fs::File;
 use std::path::{Path, PathBuf};
 
@@ -51,20 +50,7 @@ impl Auth {
     }
 
     fn write(&self) -> Result<()> {
-        let mut name = self
-            .path
-            .file_name()
-            .unwrap_or_else(|| OsStr::new(""))
-            .to_owned();
-        name.push(".temp");
-        let temp = self.path.with_file_name(name);
-        {
-            let mut f = File::create(&temp)?;
-            serde_json::to_writer(&mut f, &self.tokens)?;
-            f.sync_all()?;
-        }
-        std::fs::rename(temp, &self.path)?;
-        Ok(())
+        write_json_atomic(&self.path, &self.tokens)
     }
 }
 

@@ -1,0 +1,40 @@
+[package]
+name = "aoc2026"
+version = "0.1.0"
+edition = "2024"
+
+[profile.release]
+overflow-checks = true
+
+[dependencies]
+aho-corasick = "1.1.5"
+anyhow = "1.0.105"
+array2d = "0.3.2"
+arrayvec = "0.7.9"
+bitvec = "1.1.1"
+colored = "3.1.1"
+count-digits = "0.5.1"
+enum-tools = "0.5.5"
+hashbag = "0.1.13"
+hashbrown = { version = "0.17.2", features = ["rayon"] }
+hex = "0.4.3"
+indexmap = "2.14.2"
+itertools = "0.15.0"
+lazy_static = "1.5.1"
+nalgebra = "0.35.0"
+ndarray = "0.17.2"
+num = "0.4.3"
+num-derive = "0.5.1"
+num-rational = "0.4.2"
+num-traits = "0.2.19"
+pathfinding = "4.17.0"
+petgraph = "0.8.3"
+rand = "0.10.4"
+rangemap = "1.9.0"
+rayon = "1.12.0"
+regex = "1.13.2"
+sha2 = "0.11.3"
+sscanf = "0.5.0"
+xaoc = { path = "../xaoc" }
+z3 = "0.25.0"
+z3-sys = "0.14.2"
