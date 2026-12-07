@@ -325,7 +325,6 @@ where
     } else {
         opts.samples(&puzzle)
     };
-    let mut sample_failed = [false; 2];
     for &part in &parts {
         for (i, sample) in samples[part as usize].iter().enumerate() {
             if cli.verbose {
@@ -336,10 +335,7 @@ where
             let (sym, note) = match &sample.expected {
                 None => ("  ", String::new()),
                 Some(e) if *e == res => ("✅", String::new()),
-                Some(e) => {
-                    sample_failed[part as usize] = true;
-                    ("❌", format!(" (expected {e})"))
-                }
+                Some(e) => ("❌", format!(" (expected {e})")),
             };
             let sep = if res.contains('\n') { "\n" } else { " " };
             println!("sample {part}.{i} {sym}{sep}{res}{note}");
@@ -347,10 +343,6 @@ where
     }
 
     for &part in &parts {
-        if sample_failed[part as usize] {
-            println!("part {part}: sample failed, skipping real input");
-            continue;
-        }
         let start = Instant::now();
         let res = solve(part, &input);
         let time = start.elapsed().as_millis();

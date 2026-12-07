@@ -411,7 +411,7 @@ pub fn submit_last() -> Result<()> {
         bail!("last run used another account's input");
     }
     let Some(res) = last.answer(part) else {
-        bail!("last run of {year} day {day} has no part {part} result: skipped, failed sample, interrupted or still running");
+        bail!("last run of {year} day {day} has no part {part} result: skipped, interrupted or still running");
     };
     let modified = std::fs::metadata(&last.source)
         .with_context(|| format!("stat {:?}", last.source))?

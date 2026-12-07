@@ -35,9 +35,9 @@ latest `src/bin/YYYY_N.rs`.
     *   `--no-sample`: skip samples. `-v`: print sample inputs.
     *   `--input-file <path>`: replace the real input. Such runs aren't recorded.
 
-    Samples run first. A part whose sample misses its expected answer doesn't run
-    on the real input. Real-input results are checked against known answers
-    (✅ ❌ ❓) and recorded for `xaoc submit`.
+    Samples run first and print ✅/❌ against their expected answers. Real-input
+    results are checked against known answers (✅ ❌ ❓) and recorded for
+    `xaoc submit`.
 
     `xaoc show [day]` prints the puzzle text, solved status and input path.
 

@@ -37,8 +37,7 @@ stale build, so if a subcommand used here is missing, prefix commands with
   Any number of samples per part; `p2` omitted reuses `p1`'s inputs without
   expectations.
 - `cargo run --release --bin YYYY_N_<tag>`. Samples print ✅/❌ against your
-  expectations; a failing sample skips that part's real input. Real-input
-  lines print ✅ when they match my accepted answer, ❌ for a known wrong
+  expectations. Real-input lines print ✅ when they match my accepted answer, ❌ for a known wrong
   answer. Done means ✅ on both parts.
 - Never run `xaoc submit` or otherwise post to adventofcode.com.
 - Commit only your file: `jj commit src/bin/YYYY_N_<tag>.rs -m "YYYY_N flex (<tag>)"`.

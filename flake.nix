@@ -28,8 +28,9 @@
         overlays = [rust-overlay.overlays.default];
       };
       myBuildInputs = with pkgs; [pkg-config openssl rustPlatform.bindgenHook cmake z3 mpfr m4];
+      toolchain = pkgs.rust-bin.stable.latest.default;
       mkPackage = name: let
-        craneLib = (crane.mkLib pkgs).overrideToolchain pkgs.rust-bin.stable.latest.default;
+        craneLib = (crane.mkLib pkgs).overrideToolchain toolchain;
       in (craneLib.buildPackage {
         src = let
           htmlFilter = path: builtins.match ".*html$" path != null;
@@ -65,7 +66,13 @@
           default = mkPackage "xaoc";
         };
       devShells.default = pkgs.mkShell {
-        buildInputs = [self.packages.${system}.default pkgs.cargo-watch] ++ myBuildInputs;
+        buildInputs =
+          [
+            self.packages.${system}.default
+            (toolchain.override {extensions = ["rust-src" "rust-analyzer"];})
+            pkgs.cargo-watch
+          ]
+          ++ myBuildInputs;
       };
     });
 }
