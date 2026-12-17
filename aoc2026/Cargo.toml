@@ -35,6 +35,7 @@ rayon = "1.12.0"
 regex = "1.13.2"
 sha2 = "0.11.3"
 sscanf = "0.5.0"
+tinyvec = "1.13.3"
 xaoc = { path = "../xaoc" }
 z3 = "0.25.0"
 z3-sys = "0.14.2"
